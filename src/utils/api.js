@@ -137,44 +137,61 @@ const localFetch = async (path) => {
 // =============================================================
 
 /**
- * Search for songs by query
+ * Normalizes the raw JioSaavn album object
  */
-export const searchSongs = async (query, limit = 20) => {
+const normalizeAlbum = (album) => {
+    return {
+        id: album.id,
+        name: album.title || album.name,
+        year: album.year,
+        type: 'album',
+        primaryArtists: album.more_info?.artistMap?.primary_artists?.map(a => a.name).join(', ') || album.music || '',
+        image: createImageLinks(album.image),
+        url: album.perma_url,
+    };
+};
+
+/**
+ * Search for albums by query
+ */
+export const searchAlbums = async (query, limit = 20) => {
     try {
         if (!USE_DIRECT) {
-            // Web dev mode: use local backend (no CORS)
-            const data = await localFetch(`/search/songs?query=${encodeURIComponent(query)}&limit=${limit}`);
+            const data = await localFetch(`/search/albums?query=${encodeURIComponent(query)}&limit=${limit}`);
             return data?.data?.results || [];
         }
-        // Native: call JioSaavn directly
-        const data = await jiosaavnFetch('search.getResults', {
+        const data = await jiosaavnFetch('search.getAlbumResults', {
             q: query,
             p: '1',
             n: String(limit),
         });
         const results = data?.results || [];
-        return results.map(normalizeSong);
+        return results.map(normalizeAlbum);
     } catch (error) {
-        console.error('Search error:', error);
+        console.error('Search albums error:', error);
         return [];
     }
 };
 
 /**
- * Get full song details by song ID
+ * Get album details (full song list)
  */
-export const getSongDetails = async (id) => {
+export const getAlbumDetails = async (id) => {
     try {
         if (!USE_DIRECT) {
-            const data = await localFetch(`/songs/${id}`);
-            return data?.data?.[0] || null;
+            const data = await localFetch(`/albums?id=${id}`);
+            return data?.data || null;
         }
-        const data = await jiosaavnFetch('song.getDetails', { pids: id });
-        const songs = data?.songs || [];
-        if (songs.length === 0) return null;
-        return normalizeSong(songs[0]);
+        const data = await jiosaavnFetch('content.getAlbumDetails', { albumid: id });
+        if (!data) return null;
+
+        const songs = (data.list || []).map(normalizeSong);
+        return {
+            ...normalizeAlbum(data),
+            songs
+        };
     } catch (error) {
-        console.error('Song details error:', error);
+        console.error('Album details error:', error);
         return null;
     }
 };
@@ -184,37 +201,41 @@ export const getSongDetails = async (id) => {
  */
 export const fetchHomeData = async () => {
     try {
-        const queries = [
+        const songQueries = [
             'trending tamil',
             'tamil love songs',
             'tamil breakup songs',
             'tamil party songs',
-            'tamil melody songs',
-            'tamil dance hits',
-            'a r rahman tamil',
             'anirudh ravichander tamil',
-            'ilaiyaraaja tamil',
-            '90s tamil hits',
+            'a r rahman tamil',
         ];
 
-        const results = await Promise.all(
-            queries.map(q => searchSongs(q, 10))
-        );
+        const albumQueries = [
+            'Latest Tamil Albums',
+            'A.R. Rahman Hits',
+            'Ilaiyaraaja Classics'
+        ];
 
-        const [trending, love, breakup, party, melody, dance, arr, anirudh, raaja, retro] = results;
+        const [songResults, albumResults] = await Promise.all([
+            Promise.all(songQueries.map(q => searchSongs(q, 10))),
+            Promise.all(albumQueries.map(q => searchAlbums(q, 10)))
+        ]);
+
+        const [trending, love, breakup, party, anirudh, arr] = songResults;
+        const [latestAlbums, arrAlbums, raajaAlbums] = albumResults;
 
         return {
             data: {
-                trending: { songs: trending },
-                love: { songs: love },
-                breakup: { songs: breakup },
-                party: { songs: party },
-                melody: { songs: melody },
-                dance: { songs: dance },
-                arr: { songs: arr },
-                anirudh: { songs: anirudh },
-                raaja: { songs: raaja },
-                retro: { songs: retro },
+                trending: { title: 'Trending Songs', songs: trending },
+                love: { title: 'Lyrical Love', songs: love },
+                breakup: { title: 'Breakup Hits', songs: breakup },
+                party: { title: 'Party Mix', songs: party },
+                anirudh: { title: 'Anirudh Magic', songs: anirudh },
+                arr: { title: 'A.R. Rahman Classics', songs: arr },
+                // Albums
+                latestAlbums: { title: 'New Releases', albums: latestAlbums },
+                arrAlbums: { title: 'Masterpieces by ARR', albums: arrAlbums },
+                raajaAlbums: { title: 'Eternal Raaja', albums: raajaAlbums },
             },
         };
     } catch (error) {

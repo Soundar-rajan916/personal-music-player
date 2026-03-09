@@ -1,16 +1,16 @@
-import React, { useState, useRef, useMemo } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image, ActivityIndicator, Modal, Dimensions, ScrollView } from 'react-native';
-import { Play, Pause, SkipForward, SkipBack, Plus, ChevronDown, ListMusic, Shuffle, Repeat, Star } from 'lucide-react-native';
+import React, { useState, useRef, useEffect } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ActivityIndicator, Modal, Dimensions, ScrollView, Animated } from 'react-native';
+import { Play, Pause, SkipForward, SkipBack, Plus, ChevronDown, ListMusic, Shuffle, Repeat, Star, Heart, Share2 } from 'lucide-react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { BlurView } from 'expo-blur';
 import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePlayer } from '../utils/PlayerContext';
+import { Theme } from '../utils/Theme';
 import AddToPlaylistModal from './AddToPlaylistModal';
 
-const { width } = Dimensions.get('window');
+const { width, height } = Dimensions.get('window');
 
-// Helper to format ms to mm:ss
 const formatTime = (millis) => {
     if (!millis) return '00:00';
     const totalSeconds = Math.floor(millis / 1000);
@@ -28,22 +28,52 @@ export default function Player() {
     const insets = useSafeAreaInsets();
 
     const [showPlaylistModal, setShowPlaylistModal] = useState(false);
-
     const [showQueueModal, setShowQueueModal] = useState(false);
     const [isFullScreen, setIsFullScreen] = useState(false);
 
+    // Animation for rotating disk
+    const rotateAnim = useRef(new Animated.Value(0)).current;
+
+    useEffect(() => {
+        if (isPlaying) {
+            Animated.loop(
+                Animated.timing(rotateAnim, {
+                    toValue: 1,
+                    duration: 10000,
+                    useNativeDriver: true,
+                })
+            ).start();
+        } else {
+            rotateAnim.stopAnimation();
+        }
+    }, [isPlaying]);
+
     if (!currentTrack) return null;
 
-    const imageUrl = currentTrack.image && (currentTrack.image[2]?.url || currentTrack.image[1]?.url || currentTrack.image[0]?.url);
+    const imageUrl = currentTrack.image && (currentTrack.image[2]?.url || currentTrack.image[1]?.url);
     const hasNext = queue.length > 0 && currentIndex < queue.length - 1;
     const hasPrev = queue.length > 0 && currentIndex > 0;
 
+    const rotation = rotateAnim.interpolate({
+        inputRange: [0, 1],
+        outputRange: ['0deg', '360deg']
+    });
+
     return (
         <>
-            {/* Sticky Bottom Player */}
+            {/* Docked Glass Capsule Player */}
             {!isFullScreen && (
-                <TouchableOpacity onPress={() => setIsFullScreen(true)} activeOpacity={0.9} style={[styles.container, { bottom: insets.bottom + 105 }]}>
-                    <BlurView intensity={50} tint="light" style={StyleSheet.absoluteFill} />
+                <TouchableOpacity
+                    onPress={() => setIsFullScreen(true)}
+                    activeOpacity={0.9}
+                    style={[styles.container, { bottom: insets.bottom + 105 }]}
+                >
+                    <BlurView intensity={70} tint="dark" style={StyleSheet.absoluteFill} />
+                    <LinearGradient
+                        colors={['rgba(255,255,255,0.1)', 'transparent']}
+                        start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
+                        style={StyleSheet.absoluteFill}
+                    />
                     <Image source={{ uri: imageUrl || 'https://via.placeholder.com/50' }} style={styles.cover} />
                     <View style={styles.info}>
                         <Text style={styles.title} numberOfLines={1}>{currentTrack.name}</Text>
@@ -53,210 +83,228 @@ export default function Player() {
                     <View style={styles.controls}>
                         <TouchableOpacity onPress={togglePlayPause} style={styles.playBtn} disabled={loadingAudio}>
                             {loadingAudio ? (
-                                <ActivityIndicator color="#18181B" size="small" />
+                                <ActivityIndicator color={Theme.colors.primary} size="small" />
                             ) : isPlaying ? (
-                                <Pause color="#18181B" size={28} fill="#18181B" />
+                                <Pause color={Theme.colors.text} size={24} fill={Theme.colors.text} />
                             ) : (
-                                <Play color="#18181B" size={28} fill="#18181B" />
+                                <Play color={Theme.colors.text} size={24} fill={Theme.colors.text} />
                             )}
                         </TouchableOpacity>
-
                         <TouchableOpacity onPress={playNext} style={styles.iconBtn} disabled={!hasNext}>
-                            <SkipForward color={hasNext ? "#18181B" : "#A1A1AA"} size={26} fill={hasNext ? "#18181B" : "transparent"} />
+                            <SkipForward color={hasNext ? Theme.colors.text : Theme.colors.textMuted} size={22} fill={hasNext ? Theme.colors.text : "transparent"} />
                         </TouchableOpacity>
                     </View>
                 </TouchableOpacity>
             )}
 
-            {/* Full Screen Modal */}
-            <Modal visible={isFullScreen} animationType="slide" transparent={true} onRequestClose={() => setIsFullScreen(false)}>
-                <BlurView intensity={90} tint="dark" style={styles.fullScreenContainer}>
+            {/* Full Screen Luminescent Player */}
+            <Modal visible={isFullScreen} animationType="slide" transparent={true}>
+                <View style={styles.fullScreenWrapper}>
+                    <Image source={{ uri: imageUrl }} blurRadius={50} style={styles.bgImage} />
+                    <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(2, 6, 23, 0.85)' }]} />
 
-                    {/* Top Bar - sticky */}
-                    <View style={styles.fsTopBar}>
-                        <TouchableOpacity onPress={() => setIsFullScreen(false)} style={styles.fsIconBtn}>
-                            <ChevronDown color="#FAFAF9" size={32} />
+                    <View style={[styles.fsTopBar, { marginTop: insets.top + 10 }]}>
+                        <TouchableOpacity onPress={() => setIsFullScreen(false)} style={styles.fsTopBtn}>
+                            <ChevronDown color={Theme.colors.text} size={32} />
                         </TouchableOpacity>
-                        <View style={styles.fsTopRight} />
+                        <Text style={styles.nowPlayingText}>NOW PLAYING</Text>
+                        <TouchableOpacity style={styles.fsTopBtn}>
+                            <Share2 color={Theme.colors.text} size={22} />
+                        </TouchableOpacity>
                     </View>
 
-                    <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-                        {/* Album Art */}
-                        <View style={styles.fsArtContainer}>
-                            <Image source={{ uri: imageUrl || 'https://via.placeholder.com/300' }} style={styles.fsArt} />
+                    <View style={styles.fsMainContent}>
+                        {/* High Impact Visual: Rotating Disk */}
+                        <View style={styles.diskOuter}>
+                            <Animated.View style={[styles.diskInner, { transform: [{ rotate: rotation }] }]}>
+                                <Image source={{ uri: imageUrl }} style={styles.fsArtDisc} />
+                                <View style={styles.diskHole} />
+                            </Animated.View>
                         </View>
 
-                        {/* Info */}
-                        <View style={styles.fsInfoContainer}>
+                        <View style={styles.trackDetails}>
                             <View style={{ flex: 1 }}>
                                 <Text style={styles.fsTitle} numberOfLines={2}>{currentTrack.name}</Text>
                                 <Text style={styles.fsArtist} numberOfLines={1}>{currentTrack.primaryArtists}</Text>
                             </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <TouchableOpacity onPress={() => setShowPlaylistModal(true)} style={styles.fsAddBtn}>
-                                    <Star color="#F43F5E" size={28} />
+                            <TouchableOpacity onPress={() => setShowPlaylistModal(true)} style={styles.favBtn}>
+                                <Heart color={Theme.colors.accent} size={28} />
+                            </TouchableOpacity>
+                        </View>
+
+                        <View style={styles.playerSection}>
+                            <View style={styles.progressSection}>
+                                <Slider
+                                    style={styles.slider}
+                                    minimumValue={0}
+                                    maximumValue={duration || 1}
+                                    value={position || 0}
+                                    minimumTrackTintColor={Theme.colors.primary}
+                                    maximumTrackTintColor="rgba(255, 255, 255, 0.1)"
+                                    thumbTintColor={Theme.colors.primary}
+                                    onSlidingComplete={seekTo}
+                                />
+                                <View style={styles.timeRow}>
+                                    <Text style={styles.timeText}>{formatTime(position)}</Text>
+                                    <Text style={styles.timeText}>{formatTime(duration)}</Text>
+                                </View>
+                            </View>
+
+                            <View style={styles.mainControlsRow}>
+                                <TouchableOpacity onPress={toggleRepeat}>
+                                    <Repeat color={isRepeating ? Theme.colors.primary : Theme.colors.textMuted} size={24} />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity onPress={playPrevious} disabled={!hasPrev}>
+                                    <SkipBack color={hasPrev ? Theme.colors.text : Theme.colors.textMuted} size={36} fill={hasPrev ? Theme.colors.text : "transparent"} />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity onPress={togglePlayPause} style={styles.fsPlayCircle} disabled={loadingAudio}>
+                                    {loadingAudio ? (
+                                        <ActivityIndicator color={Theme.colors.background} size="large" />
+                                    ) : isPlaying ? (
+                                        <Pause color={Theme.colors.background} size={36} fill={Theme.colors.background} />
+                                    ) : (
+                                        <Play color={Theme.colors.background} size={36} fill={Theme.colors.background} style={{ marginLeft: 4 }} />
+                                    )}
+                                </TouchableOpacity>
+
+                                <TouchableOpacity onPress={playNext} disabled={!hasNext}>
+                                    <SkipForward color={hasNext ? Theme.colors.text : Theme.colors.textMuted} size={36} fill={hasNext ? Theme.colors.text : "transparent"} />
+                                </TouchableOpacity>
+
+                                <TouchableOpacity onPress={() => setShowQueueModal(true)}>
+                                    <ListMusic color={Theme.colors.text} size={24} />
                                 </TouchableOpacity>
                             </View>
-                        </View>
-
-                        {/* Progress Bar */}
-                        <View style={styles.progressContainer}>
-                            <Slider
-                                style={styles.slider}
-                                minimumValue={0}
-                                maximumValue={duration || 1}
-                                value={position || 0}
-                                minimumTrackTintColor="#F43F5E"
-                                maximumTrackTintColor="rgba(255, 255, 255, 0.2)"
-                                thumbTintColor="#F43F5E"
-                                onSlidingComplete={seekTo}
-                            />
-                            <View style={styles.timeRow}>
-                                <Text style={styles.timeText}>{formatTime(position)}</Text>
-                                <Text style={styles.timeText}>{formatTime(duration)}</Text>
-                            </View>
-                        </View>
-
-                        {/* Main Controls */}
-                        <View style={styles.fsControls}>
-                            <TouchableOpacity style={styles.fsIconBtn} onPress={toggleRepeat}>
-                                <Repeat color={isRepeating ? "#FEF08A" : "#FAFAF9"} size={24} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity onPress={playPrevious} style={styles.fsIconBtn} disabled={!hasPrev}>
-                                <SkipBack color={hasPrev ? "#FAFAF9" : "#555"} size={32} fill={hasPrev ? "#FAFAF9" : "transparent"} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity onPress={togglePlayPause} style={styles.fsPlayCircle} disabled={loadingAudio}>
-                                {loadingAudio ? (
-                                    <ActivityIndicator color="#09090B" size="large" />
-                                ) : isPlaying ? (
-                                    <Pause color="#09090B" size={32} fill="#09090B" />
-                                ) : (
-                                    <Play color="#09090B" size={32} fill="#09090B" style={{ marginLeft: 4 }} />
-                                )}
-                            </TouchableOpacity>
-
-                            <TouchableOpacity onPress={playNext} style={styles.fsIconBtn} disabled={!hasNext}>
-                                <SkipForward color={hasNext ? "#FAFAF9" : "#555"} size={32} fill={hasNext ? "#FAFAF9" : "transparent"} />
-                            </TouchableOpacity>
-
-                            <TouchableOpacity style={styles.fsIconBtn} onPress={() => setShowQueueModal(true)}>
-                                <ListMusic color="#FAFAF9" size={24} />
-                            </TouchableOpacity>
-                        </View>
-                    </ScrollView>
-
-                </BlurView>
-            </Modal>
-
-            {/* Playlist Modal */}
-            <AddToPlaylistModal
-                visible={showPlaylistModal}
-                onClose={() => setShowPlaylistModal(false)}
-                track={currentTrack}
-            />
-
-
-
-            {/* Queue Modal */}
-            <Modal visible={showQueueModal} animationType="slide" transparent={true} onRequestClose={() => setShowQueueModal(false)}>
-                <TouchableOpacity style={styles.modalOverlay} onPress={() => setShowQueueModal(false)} activeOpacity={1}>
-                    <View style={[styles.bottomSheet, { height: '80%' }]}>
-                        <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-                        <View style={styles.sheetHandle} />
-                        <Text style={styles.sheetTitle}>Up Next</Text>
-
-                        <View style={{ flex: 1, marginTop: 10 }}>
-                            {queue.map((track, i) => (
-                                <TouchableOpacity
-                                    key={track.id + i}
-                                    style={[styles.queueItem, i === currentIndex && styles.activeQueueItem]}
-                                    onPress={() => {
-                                        jumpTo(i);
-                                        setShowQueueModal(false);
-                                    }}
-                                >
-                                    <Image source={{ uri: track.image[1]?.url || track.image[0]?.url }} style={styles.queueImage} />
-                                    <View style={styles.queueInfo}>
-                                        <Text style={[styles.queueTitle, i === currentIndex && { color: '#FEF08A' }]} numberOfLines={1}>
-                                            {track.name}
-                                        </Text>
-                                        <Text style={styles.queueArtist} numberOfLines={1}>{track.primaryArtists}</Text>
-                                    </View>
-                                    {i === currentIndex && <Play color="#FEF08A" size={20} />}
-                                </TouchableOpacity>
-                            ))}
                         </View>
                     </View>
-                </TouchableOpacity>
+                </View>
+
+                {/* Sub-Modals */}
+                <AddToPlaylistModal
+                    visible={showPlaylistModal}
+                    onClose={() => setShowPlaylistModal(false)}
+                    track={currentTrack}
+                />
+
+                <Modal visible={showQueueModal} animationType="slide" transparent={true}>
+                    <BlurView intensity={90} tint="dark" style={styles.queueOverlay}>
+                        <View style={[styles.bottomSheet, { paddingBottom: insets.bottom + 20 }]}>
+                            <View style={styles.sheetHandle} />
+                            <Text style={styles.sheetTitle}>UP NEXT</Text>
+                            <ScrollView showsVerticalScrollIndicator={false}>
+                                {queue.map((track, i) => (
+                                    <TouchableOpacity
+                                        key={track.id + i}
+                                        style={[styles.queueItem, i === currentIndex && styles.activeQueueItem]}
+                                        onPress={() => {
+                                            jumpTo(i);
+                                            setShowQueueModal(false);
+                                        }}
+                                    >
+                                        <Image source={{ uri: track.image[1]?.url }} style={styles.queueImage} />
+                                        <View style={styles.queueInfo}>
+                                            <Text style={[styles.queueTitle, i === currentIndex && { color: Theme.colors.primary }]} numberOfLines={1}>
+                                                {track.name}
+                                            </Text>
+                                            <Text style={styles.queueArtist} numberOfLines={1}>{track.primaryArtists}</Text>
+                                        </View>
+                                        {i === currentIndex && <View style={styles.pulseDot} />}
+                                    </TouchableOpacity>
+                                ))}
+                            </ScrollView>
+                            <TouchableOpacity style={styles.closeQueueBtn} onPress={() => setShowQueueModal(false)}>
+                                <Text style={styles.closeQueueText}>CLOSE</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </BlurView>
+                </Modal>
             </Modal>
         </>
     );
 }
 
 const styles = StyleSheet.create({
-    // Sticky Player Styles
     container: {
         flexDirection: 'row',
         alignItems: 'center',
-        backgroundColor: 'rgba(255,255,255,0.75)',
-        paddingVertical: 8,
-        paddingHorizontal: 10,
-        borderWidth: 1,
-        borderColor: 'rgba(255, 255, 255, 0.4)',
+        paddingVertical: 10,
+        paddingHorizontal: 15,
+        borderWidth: 1.5,
+        borderColor: Theme.colors.border,
         position: 'absolute',
-        // bottom is set dynamically via style prop: { bottom: insets.bottom + 105 }
-        left: 20,
-        right: 20,
-        borderRadius: 35,
+        left: 16,
+        right: 16,
+        borderRadius: 40,
         overflow: 'hidden',
-        zIndex: 10,
-        elevation: 10, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.3, shadowRadius: 20
+        zIndex: 100,
+        elevation: 25, shadowColor: '#000', shadowOffset: { width: 0, height: 15 }, shadowOpacity: 0.6, shadowRadius: 30
     },
-    cover: { width: 45, height: 45, borderRadius: 12 },
-    info: { flex: 1, marginLeft: 12, marginRight: 10 },
-    title: { color: '#18181B', fontSize: 16, fontWeight: 'bold' },
-    artist: { color: '#52525B', fontSize: 13, marginTop: 2 },
-    controls: { flexDirection: 'row', alignItems: 'center', paddingRight: 5 },
-    iconBtn: { padding: 5, marginHorizontal: 2 },
-    playBtn: { padding: 8, marginHorizontal: 5 },
+    cover: { width: 48, height: 48, borderRadius: 24, borderWidth: 2, borderColor: Theme.colors.primary },
+    info: { flex: 1, marginLeft: 16, marginRight: 10 },
+    title: { color: Theme.colors.text, fontSize: 15, fontWeight: '800' },
+    artist: { color: Theme.colors.textMuted, fontSize: 12, marginTop: 2 },
+    controls: { flexDirection: 'row', alignItems: 'center' },
+    iconBtn: { padding: 8 },
+    playBtn: {
+        width: 44, height: 44, borderRadius: 22,
+        backgroundColor: 'rgba(255,255,255,0.05)',
+        justifyContent: 'center', alignItems: 'center'
+    },
 
-    // Full Screen Player Styles
-    fullScreenContainer: { flex: 1, paddingTop: 40, paddingBottom: 20 },
-    fsTopBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, alignItems: 'center' },
-    fsTopRight: { flexDirection: 'row', alignItems: 'center' },
-    fsIconBtn: { padding: 10 },
-
-    fsArtContainer: { alignItems: 'center', justifyContent: 'center', marginVertical: 15 },
-    fsArt: { width: width - 80, height: width - 80, borderRadius: 12, shadowColor: '#000', shadowOffset: { width: 0, height: 10 }, shadowOpacity: 0.2, shadowRadius: 15, elevation: 10 },
-
-    fsInfoContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 30, marginBottom: 15 },
-    fsTitle: { fontSize: 28, fontWeight: 'bold', color: '#FAFAF9', marginBottom: 5 },
-    fsArtist: { fontSize: 18, color: '#A8A29E' },
-    fsAddBtn: { padding: 10 },
-
-    progressContainer: { paddingHorizontal: 30, marginBottom: 30 },
+    // Full Screen
+    fullScreenWrapper: { flex: 1, backgroundColor: Theme.colors.background },
+    bgImage: { ...StyleSheet.absoluteFillObject, opacity: 0.5 },
+    fsTopBar: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, alignItems: 'center', height: 60 },
+    fsTopBtn: { width: 44, height: 44, justifyContent: 'center', alignItems: 'center' },
+    nowPlayingText: { color: Theme.colors.text, fontSize: 12, fontWeight: '900', letterSpacing: 3 },
+    fsMainContent: { flex: 1, justifyContent: 'space-around', paddingBottom: 40 },
+    diskOuter: {
+        alignSelf: 'center',
+        width: width * 0.85, aspectRatio: 1,
+        borderRadius: width, backgroundColor: 'rgba(0,0,0,0.3)',
+        justifyContent: 'center', alignItems: 'center',
+        borderWidth: 15, borderColor: 'rgba(255,255,255,0.02)'
+    },
+    diskInner: { width: '100%', height: '100%', borderRadius: width, overflow: 'hidden', position: 'relative' },
+    fsArtDisc: { width: '100%', height: '100%' },
+    diskHole: {
+        position: 'absolute', top: '50%', left: '50%',
+        width: 60, height: 60, borderRadius: 30,
+        backgroundColor: Theme.colors.background,
+        marginTop: -30, marginLeft: -30,
+        borderWidth: 5, borderColor: 'rgba(255,255,255,0.1)'
+    },
+    trackDetails: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 30 },
+    fsTitle: { fontSize: 32, fontWeight: '900', color: Theme.colors.text, marginBottom: 8, letterSpacing: -1 },
+    fsArtist: { fontSize: 18, color: Theme.colors.primary, fontWeight: '600' },
+    favBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: 'rgba(255,255,255,0.05)', justifyContent: 'center', alignItems: 'center' },
+    playerSection: { paddingHorizontal: 20 },
+    progressSection: { marginBottom: 30 },
     slider: { width: '100%', height: 40 },
-    timeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 5 },
-    timeText: { color: '#A8A29E', fontSize: 12 },
+    timeRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 15 },
+    timeText: { color: Theme.colors.textMuted, fontSize: 12, fontWeight: 'bold' },
+    mainControlsRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 10 },
+    fsPlayCircle: {
+        width: 84, height: 84, borderRadius: 42,
+        backgroundColor: Theme.colors.primary,
+        justifyContent: 'center', alignItems: 'center',
+        elevation: 15, shadowColor: Theme.colors.primary, shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.5, shadowRadius: 15
+    },
 
-    fsControls: { flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingHorizontal: 20 },
-    fsPlayCircle: { width: 70, height: 70, borderRadius: 35, backgroundColor: '#F43F5E', justifyContent: 'center', alignItems: 'center', shadowColor: '#F43F5E', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.3, shadowRadius: 6, elevation: 5 },
-
-    // Modals
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
-    bottomSheet: { backgroundColor: 'rgba(255,255,255,0.05)', overflow: 'hidden', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 40, borderWidth: 1, borderColor: 'rgba(255, 255, 255, 0.05)', borderBottomWidth: 0 },
-    sheetHandle: { width: 40, height: 5, backgroundColor: 'rgba(255, 255, 255, 0.2)', borderRadius: 3, alignSelf: 'center', marginBottom: 20 },
-    sheetTitle: { color: '#FAFAF9', fontSize: 20, fontWeight: 'bold', marginBottom: 20, textAlign: 'center' },
-    sheetRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 15, borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.05)' },
-    sheetText: { color: '#FAFAF9', fontSize: 18, marginLeft: 15 },
-
-    // Queue List
-    queueItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: 'rgba(255, 255, 255, 0.05)' },
-    activeQueueItem: { backgroundColor: 'rgba(244, 63, 94, 0.1)', borderRadius: 8, paddingHorizontal: 10, marginHorizontal: -10 },
-    queueImage: { width: 45, height: 45, borderRadius: 6 },
-    queueInfo: { flex: 1, marginLeft: 15 },
-    queueTitle: { color: '#FAFAF9', fontSize: 16, fontWeight: '500' },
-    queueArtist: { color: '#A8A29E', fontSize: 14, marginTop: 4 },
+    // Queue
+    queueOverlay: { flex: 1, justifyContent: 'flex-end' },
+    bottomSheet: { backgroundColor: Theme.colors.surfaceDark, borderTopLeftRadius: 32, borderTopRightRadius: 32, padding: 24, height: '85%', borderWidth: 1, borderColor: Theme.colors.border },
+    sheetHandle: { width: 40, height: 4, backgroundColor: Theme.colors.border, borderRadius: 2, alignSelf: 'center', marginBottom: 24 },
+    sheetTitle: { color: Theme.colors.text, fontSize: 14, fontWeight: '900', letterSpacing: 4, textAlign: 'center', marginBottom: 20 },
+    queueItem: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.03)' },
+    activeQueueItem: { backgroundColor: 'rgba(34, 211, 238, 0.05)', borderRadius: 16, paddingHorizontal: 12, marginHorizontal: -12 },
+    queueImage: { width: 52, height: 52, borderRadius: 12 },
+    queueInfo: { flex: 1, marginLeft: 16 },
+    queueTitle: { color: Theme.colors.text, fontSize: 16, fontWeight: '700' },
+    queueArtist: { color: Theme.colors.textMuted, fontSize: 13, marginTop: 4 },
+    pulseDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Theme.colors.primary },
+    closeQueueBtn: { marginTop: 20, width: '100%', height: 56, borderRadius: 16, backgroundColor: Theme.colors.surface, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: Theme.colors.border },
+    closeQueueText: { color: Theme.colors.text, fontWeight: '900', letterSpacing: 2 }
 });
